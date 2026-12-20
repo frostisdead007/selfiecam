@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>SelfieCam</title>
+<meta name="claude:search" content="A full-screen selfie camera web app that captures photos straight from the live video feed, mirrored and cropped to what is on screen, the way social video apps do. Tap the shutter, then save the photo to Photos. Includes a face framing guide, an even-light option for consistent brightness and a light softening option.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SelfieCam">
+<meta name="theme-color" content="#000000">
+<style>
+:root{--acc:#ffd60a;--glass:rgba(0,0,0,.45)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;background:#000}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#video.mirror{transform:scaleX(-1)}
+#guide{position:absolute;inset:0;pointer-events:none}
+#oval{position:absolute;left:50%;top:42%;width:min(62vw,46vh);aspect-ratio:1/1.3;transform:translate(-50%,-50%);border:2px dashed rgba(255,255,255,.55);border-radius:50%}
+#eyes{position:absolute;left:50%;top:calc(42% - min(62vw,46vh)*.1);width:calc(min(62vw,46vh)*.7);height:1px;transform:translateX(-50%);background:rgba(255,255,255,.35)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .2s ease-out}
+#flash.on{opacity:.7;transition:none}
+</style>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <div id="guide"><div id="oval"></div><div id="eyes"></div></div>
+  <div id="flash"></div>
+</div>
+
+<style>
+#top{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.chip{border:0;border-radius:999px;padding:10px 14px;min-height:44px;font-size:14px;font-weight:600;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.chip[aria-pressed=true]{background:var(--acc);color:#000}
+#bottom{position:fixed;left:0;right:0;bottom:0;padding:0 32px calc(env(safe-area-inset-bottom) + 22px);display:flex;align-items:center;justify-content:space-between}
+#thumb{width:56px;height:56px;border-radius:12px;border:1.5px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15) center/cover no-repeat;padding:0}
+#shutter{width:82px;height:82px;border-radius:50%;border:5px solid #fff;background:transparent;padding:0;display:grid;place-items:center}
+#shutter::after{content:"";width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .1s}
+#shutter:active::after{transform:scale(.86)}
+#flip{width:56px;height:56px;border-radius:50%;border:0;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:grid;place-items:center;padding:0}
+</style>
+<div id="top">
+  <button class="chip" id="even" aria-pressed="true">Even light</button>
+  <button class="chip" id="guideBtn" aria-pressed="true">Guide</button>
+  <button class="chip" id="soft" aria-pressed="false">Soft</button>
+</div>
+<div id="bottom">
+  <button id="thumb" aria-label="Show last photo"></button>
+  <button id="shutter" aria-label="Take photo"></button>
+  <button id="flip" aria-label="Switch camera">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><path d="M9 13a3 3 0 0 1 5.2-2"/><path d="M15 13a3 3 0 0 1-5.2 2"/><path d="M14 8.5v2.5h-2.5"/><path d="M10 17.5V15h2.5"/></svg>
+  </button>
+</div>
+
+<style>
+.sheet{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);background:#000;text-align:center}
+#start h1{font-size:40px;line-height:1.05;margin:0;letter-spacing:-.02em}
+#start h1 span{color:var(--acc)}
+#start p{margin:0;max-width:30ch;color:rgba(255,255,255,.75)}
+.big{border:0;border-radius:999px;background:var(--acc);color:#000;font-weight:700;font-size:17px;padding:14px 28px;min-height:52px}
+.ghost{border:1.5px solid rgba(255,255,255,.6);border-radius:999px;background:transparent;font-weight:600;font-size:17px;padding:13px 24px;min-height:52px}
+#err{color:#ff8a80;max-width:32ch;font-size:15px;min-height:1em}
+#viewer{background:rgba(0,0,0,.94);justify-content:space-between}
+#photo{flex:1;min-height:0;width:100%;object-fit:contain;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default;border-radius:14px}
+#viewer .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#hint{margin:0;font-size:14px;color:rgba(255,255,255,.7)}
+</style>
+<div class="sheet" id="start">
+  <h1>Selfie<span>Cam</span></h1>
+  <p>Photos come straight from the live camera feed, mirrored like you see yourself. No face filters.</p>
+  <button class="big" id="go">Start camera</button>
+  <div id="err" role="alert"></div>
+</div>
+
+<div class="sheet" id="viewer" hidden>
+  <img id="photo" alt="Your photo">
+  <p id="hint">Tap Save, then “Save Image”. Or press and hold the photo.</p>
+  <div class="row">
+    <button class="ghost" id="retake">Retake</button>
+    <button class="big" id="saveBtn">Save to Photos</button>
+  </div>
+</div>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const video = $('video');
+  const st = { facing: 'user', stream: null, started: false, even: true, guide: true, soft: false, last: null };
+
+  // remember chip choices on this phone
+  try {
+    const s = JSON.parse(localStorage.getItem('selfiecam') || '{}');
+    for (const k of ['even', 'guide', 'soft']) if (typeof s[k] === 'boolean') st[k] = s[k];
+  } catch (e) {}
+  const remember = () => { try { localStorage.setItem('selfiecam', JSON.stringify({ even: st.even, guide: st.guide, soft: st.soft })); } catch (e) {} };
+
+  const chips = { even: $('even'), guide: $('guideBtn'), soft: $('soft') };
+  const paint = () => {
+    for (const k in chips) chips[k].setAttribute('aria-pressed', String(st[k]));
+    $('guide').hidden = !st.guide;
+  };
+  for (const k in chips) chips[k].addEventListener('click', () => { st[k] = !st[k]; paint(); remember(); });
+  paint();
+
+  // ---------- camera ----------
+  function stopCam() {
+    if (st.stream) st.stream.getTracks().forEach(t => t.stop());
+    st.stream = null;
+  }
+
+  async function startCam() {
+    $('err').textContent = '';
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('err').textContent = 'The camera only works when this page is opened in Safari from an https:// address.';
+      return;
+    }
+    stopCam();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: st.facing, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+      st.stream = stream;
+      video.srcObject = stream;
+      video.classList.toggle('mirror', st.facing === 'user');
+      await video.play();
+      st.started = true;
+      $('start').hidden = true;
+    } catch (e) {
+      $('start').hidden = false;
+      $('err').textContent = e.name === 'NotAllowedError'
+        ? 'Camera access was blocked. Allow it (Settings → Apps → Safari → Camera), then tap Start again.'
+        : 'Couldn’t start the camera (' + e.name + ').';
+    }
+  }
+
+  $('go').addEventListener('click', startCam);
+  $('flip').addEventListener('click', () => { st.facing = st.facing === 'user' ? 'environment' : 'user'; startCam(); });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopCam();
+    else if (st.started && $('viewer').hidden) startCam();
+  });
+
+  // ---------- capture ----------
+  function soften(c, x) {
+    // blend in a slightly blurred copy: takes the edge off fine texture, never changes shape
+    const s = document.createElement('canvas');
+    s.width = Math.max(1, Math.round(c.width / 3));
+    s.height = Math.max(1, Math.round(c.height / 3));
+    const sx = s.getContext('2d');
+    sx.imageSmoothingQuality = 'high';
+    sx.drawImage(c, 0, 0, s.width, s.height);
+    x.save();
+    x.globalAlpha = 0.28;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(s, 0, 0, c.width, c.height);
+    x.restore();
+  }
+
+  function evenLight(c, x) {
+    // measure brightness where your face sits and nudge it to the same level every shot
+    const w = c.width, h = c.height;
+    const d = x.getImageData(0, 0, w, h), p = d.data;
+    const x0 = Math.round(w * .25), x1 = Math.round(w * .75), y0 = Math.round(h * .22), y1 = Math.round(h * .62);
+    let sum = 0, n = 0;
+    for (let y = y0; y < y1; y += 4) {
+      for (let i = (y * w + x0) * 4, e = (y * w + x1) * 4; i < e; i += 16) {
+        sum += .2126 * p[i] + .7152 * p[i + 1] + .0722 * p[i + 2]; n++;
+      }
+    }
+    if (!n) return;
+    const m = Math.min(Math.max(sum / n / 255, .04), .96);
+    let g = Math.log(.52) / Math.log(m);
+    g = Math.min(Math.max(g, .72), 1.35);
+    if (Math.abs(g - 1) < .03) return;
+    const lut = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, g);
+    for (let i = 0; i < p.length; i += 4) { p[i] = lut[p[i]]; p[i + 1] = lut[p[i + 1]]; p[i + 2] = lut[p[i + 2]]; }
+    x.putImageData(d, 0, 0);
+  }
+
+  function capture() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return;
+
+    // crop the frame to exactly what the full-screen preview shows
+    const stage = $('stage'), ratio = stage.clientHeight / stage.clientWidth;
+    let cw = vw, ch = vh;
+    if (ch / cw < ratio) cw = ch / ratio; else ch = cw * ratio;
+    cw = Math.round(cw); ch = Math.round(ch);
+    const sx = (vw - cw) / 2, sy = (vh - ch) / 2;
+
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    if (st.facing === 'user') { x.translate(cw, 0); x.scale(-1, 1); } // keep the mirror view
+    x.drawImage(video, sx, sy, cw, ch, 0, 0, cw, ch);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+
+    if (st.soft) soften(c, x);
+    if (st.even) evenLight(c, x);
+
+    const f = $('flash');
+    f.classList.add('on');
+    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+    if (navigator.vibrate) navigator.vibrate(10);
+
+    const dataUrl = c.toDataURL('image/jpeg', 0.95);
+    c.toBlob(blob => {
+      if (!blob) return;
+      st.last = { blob, dataUrl };
+      $('thumb').style.backgroundImage = 'url("' + dataUrl + '")';
+      openViewer();
+    }, 'image/jpeg', 0.95);
+  }
+
+  $('shutter').addEventListener('click', capture);
+
+  // ---------- review & save ----------
+  function openViewer() {
+    if (!st.last) return;
+    $('photo').src = st.last.dataUrl;
+    $('hint').textContent = 'Tap Save, then “Save Image”. Or press and hold the photo.';
+    $('viewer').hidden = false;
+  }
+  $('thumb').addEventListener('click', openViewer);
+  $('retake').addEventListener('click', () => { $('viewer').hidden = true; });
+
+  function stamp() {
+    const d = new Date(), z = v => String(v).padStart(2, '0');
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds());
+  }
+
+  $('saveBtn').addEventListener('click', async () => {
+    if (!st.last) return;
+    const file = new File([st.last.blob], 'SelfieCam ' + stamp() + '.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    $('hint').textContent = 'Press and hold the photo, then tap “Save to Photos”.';
+  });
+
+  // start straight away if camera permission was already given
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'camera' }).then(r => { if (r.state === 'granted') startCam(); }).catch(() => {});
+  }
+}
+</script>
+</body>
+</html>

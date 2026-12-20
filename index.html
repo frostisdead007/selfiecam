@@ -4,157 +4,320 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>SelfieCam</title>
-<meta name="claude:search" content="A full-screen selfie camera web app that captures photos straight from the live video feed, mirrored and cropped to what is on screen, the way social video apps do. Tap the shutter, then save the photo to Photos. Includes a face framing guide, an even-light option for consistent brightness and a light softening option.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SelfieCam">
 <meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" id="touchIcon">
+<link rel="icon" id="favIcon">
 <style>
-:root{--acc:#ffd60a;--glass:rgba(0,0,0,.45)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-button{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+:root{--acc:#ffd60a;--red:#ff3b30;--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);--spring:cubic-bezier(.3,1.35,.5,1);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#fff;font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+body{position:fixed;inset:0;touch-action:manipulation}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-appearance:none;appearance:none}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+svg{display:block}
 [hidden]{display:none!important}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.04)) rgba(30,30,34,.42);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 1px rgba(255,255,255,.05),0 10px 30px rgba(0,0,0,.3)}
+.press{transition:transform .4s var(--spring),background-color .2s,color .2s,opacity .25s}
+.press.down{transform:scale(.88);transition-duration:.1s}
+.ui{opacity:0;transform:translateY(16px);transition:opacity .5s var(--ease),transform .65s var(--spring)}
+.live .ui{opacity:1;transform:none}
+.live .d1{transition-delay:.06s}.live .d2{transition-delay:.12s}.live .d3{transition-delay:.18s}
+.nt{transition:none!important}
+@keyframes pulse{from{opacity:.35}to{opacity:1}}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes tick{0%{opacity:0;transform:scale(1.5)}18%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(.9)}}
+@keyframes blink{from{opacity:.8}to{opacity:0}}
+@keyframes logoIn{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-#stage{position:fixed;inset:0;background:#000}
-#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#video.mirror{transform:scaleX(-1)}
-#guide{position:absolute;inset:0;pointer-events:none}
-#oval{position:absolute;left:50%;top:42%;width:min(62vw,46vh);aspect-ratio:1/1.3;transform:translate(-50%,-50%);border:2px dashed rgba(255,255,255,.55);border-radius:50%}
-#eyes{position:absolute;left:50%;top:calc(42% - min(62vw,46vh)*.1);width:calc(min(62vw,46vh)*.7);height:1px;transform:translateX(-50%);background:rgba(255,255,255,.35)}
-#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .2s ease-out}
-#flash.on{opacity:.7;transition:none}
+#stage{position:fixed;left:0;right:0;top:0;height:100%;overflow:hidden;background:#000;touch-action:none;transition:top .45s var(--ease),height .45s var(--ease)}
+[data-aspect="4:3"] #stage{top:calc(var(--top) + 60px);height:133.334vw}
+[data-aspect="1:1"] #stage{top:calc(var(--top) + 60px + 16.667vw);height:100vw}
+#lens{position:absolute;inset:0;filter:blur(18px);transform:scale(1.06);transition:filter .7s var(--ease),transform .8s var(--ease)}
+.live #lens{filter:none;transform:none}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s var(--ease),transform .4s var(--ease),filter .3s}
+.live #video{opacity:1}
+#freeze{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .45s var(--ease)}
+#freeze.show{opacity:1;transition:none}
+#guide{position:absolute;inset:0;pointer-events:none;transition:opacity .3s}
+#oval{position:absolute;left:50%;top:44%;width:min(60vw,44vh,300px);aspect-ratio:1/1.3;transform:translate(-50%,-50%);border:1.5px dashed rgba(255,255,255,.5);border-radius:50%}
+#eyes{position:absolute;left:50%;top:calc(44% - min(60vw,44vh,300px)*.1);width:calc(min(60vw,44vh,300px)*.66);height:1px;transform:translateX(-50%);background:rgba(255,255,255,.3)}
+#blink{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+#blink.go{animation:blink .24s ease-out}
+#count{position:absolute;inset:0;display:grid;place-items:center;font-size:132px;font-weight:200;pointer-events:none;text-shadow:0 6px 40px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
+#count.tick{animation:tick 1s var(--ease) both}
+#flashScreen{position:fixed;inset:0;background:#fff8ee;opacity:0;pointer-events:none;transition:opacity .35s ease-out;z-index:30}
+#flashScreen.on{opacity:1;transition:opacity .08s}
 </style>
 <div id="stage">
-  <video id="video" playsinline muted autoplay></video>
+  <div id="lens"><video id="video" playsinline muted autoplay></video></div>
+  <canvas id="freeze"></canvas>
   <div id="guide"><div id="oval"></div><div id="eyes"></div></div>
-  <div id="flash"></div>
+  <div id="blink"></div>
+  <div id="count"></div>
 </div>
+<div id="flashScreen"></div>
 
 <style>
-#top{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.chip{border:0;border-radius:999px;padding:10px 14px;min-height:44px;font-size:14px;font-weight:600;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.chip[aria-pressed=true]{background:var(--acc);color:#000}
-#bottom{position:fixed;left:0;right:0;bottom:0;padding:0 32px calc(env(safe-area-inset-bottom) + 22px);display:flex;align-items:center;justify-content:space-between}
-#thumb{width:56px;height:56px;border-radius:12px;border:1.5px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15) center/cover no-repeat;padding:0}
-#shutter{width:82px;height:82px;border-radius:50%;border:5px solid #fff;background:transparent;padding:0;display:grid;place-items:center}
-#shutter::after{content:"";width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .1s}
-#shutter:active::after{transform:scale(.86)}
-#flip{width:56px;height:56px;border-radius:50%;border:0;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:grid;place-items:center;padding:0}
+#top{position:fixed;top:calc(var(--top) + 10px);left:14px;right:14px;height:44px;display:flex;align-items:center;justify-content:flex-end;z-index:5;pointer-events:none}
+#top>*{pointer-events:auto}
+#quick{display:flex;gap:2px;padding:4px;border-radius:999px;transition:opacity .25s,transform .65s var(--spring)}
+#quick button{width:42px;height:36px;border-radius:999px;display:grid;place-items:center}
+#quick button.on{color:var(--acc)}
+.rec #quick{opacity:.3;pointer-events:none}
+#recpill{position:absolute;left:50%;top:4px;display:flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;font-weight:600;font-size:15px;font-variant-numeric:tabular-nums;background:rgba(255,59,48,.88);box-shadow:0 6px 20px rgba(255,59,48,.3);opacity:0;transform:translateX(-50%) scale(.8);transition:opacity .25s,transform .4s var(--spring);pointer-events:none}
+.rec #recpill{opacity:1;transform:translateX(-50%)}
+#recpill i{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse .8s infinite alternate}
+#zoomRow{position:fixed;left:0;right:0;bottom:calc(var(--bot) + 190px);display:flex;justify-content:center;z-index:5;pointer-events:none}
+#zoom{display:flex;gap:2px;padding:4px;border-radius:999px;pointer-events:auto}
+#zoom button{width:38px;height:38px;border-radius:50%;font-size:13px;font-weight:600}
+#zoom button.on{color:var(--acc);background:rgba(255,255,255,.14)}
+.quick #zoomRow,.rec #zoomRow,.panel #zoomRow{opacity:0;pointer-events:none}
 </style>
-<div id="top">
-  <button class="chip" id="even" aria-pressed="true">Even light</button>
-  <button class="chip" id="guideBtn" aria-pressed="true">Guide</button>
-  <button class="chip" id="soft" aria-pressed="false">Soft</button>
-</div>
-<div id="bottom">
-  <button id="thumb" aria-label="Show last photo"></button>
-  <button id="shutter" aria-label="Take photo"></button>
-  <button id="flip" aria-label="Switch camera">
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><path d="M9 13a3 3 0 0 1 5.2-2"/><path d="M15 13a3 3 0 0 1-5.2 2"/><path d="M14 8.5v2.5h-2.5"/><path d="M10 17.5V15h2.5"/></svg>
-  </button>
-</div>
-
-<style>
-.sheet{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);background:#000;text-align:center}
-#start h1{font-size:40px;line-height:1.05;margin:0;letter-spacing:-.02em}
-#start h1 span{color:var(--acc)}
-#start p{margin:0;max-width:30ch;color:rgba(255,255,255,.75)}
-.big{border:0;border-radius:999px;background:var(--acc);color:#000;font-weight:700;font-size:17px;padding:14px 28px;min-height:52px}
-.ghost{border:1.5px solid rgba(255,255,255,.6);border-radius:999px;background:transparent;font-weight:600;font-size:17px;padding:13px 24px;min-height:52px}
-#err{color:#ff8a80;max-width:32ch;font-size:15px;min-height:1em}
-#viewer{background:rgba(0,0,0,.94);justify-content:space-between}
-#photo{flex:1;min-height:0;width:100%;object-fit:contain;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default;border-radius:14px}
-#viewer .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
-#hint{margin:0;font-size:14px;color:rgba(255,255,255,.7)}
-</style>
-<div class="sheet" id="start" hidden>
-  <h1>Selfie<span>Cam</span></h1>
-  <p>Photos come straight from the live camera feed, mirrored like you see yourself. No face filters.</p>
-  <button class="big" id="go">Start camera</button>
-  <div id="err" role="alert"></div>
-</div>
-
-<div class="sheet" id="viewer" hidden>
-  <img id="photo" alt="Your photo">
-  <p id="hint">Tap Save, then “Save Image”. Or press and hold the photo.</p>
-  <div class="row">
-    <button class="ghost" id="retake">Retake</button>
-    <button class="big" id="saveBtn">Save to Photos</button>
+<header id="top">
+  <div id="recpill"><i></i><span id="rectime">00:00</span></div>
+  <div id="quick" class="glass ui">
+    <button id="qFlash" class="press" aria-label="Flash"></button>
+    <button id="qTimer" class="press" aria-label="Timer"></button>
+    <button id="qMore" class="press" aria-label="More controls"></button>
   </div>
+</header>
+<div id="zoomRow" class="ui d1"><div id="zoom" class="glass"></div></div>
+
+<style>
+#bottom{position:fixed;left:0;right:0;bottom:0;padding:0 22px calc(var(--bot) + 16px);z-index:6;transition:opacity .25s}
+.panel #bottom{opacity:0;pointer-events:none}
+#shutterRow{display:flex;justify-content:center;margin-bottom:18px}
+#shutterWrap{position:relative;width:80px;height:80px}
+#shutter{position:absolute;inset:0;border-radius:50%;touch-action:none}
+#shutter::before{content:"";position:absolute;inset:0;border-radius:50%;border:4px solid #fff;box-shadow:0 4px 24px rgba(0,0,0,.35)}
+#shutter i{position:absolute;left:8px;top:8px;width:64px;height:64px;border-radius:32px;background:#fff;transform:translateY(var(--dy,0px)) scale(var(--s,1));transition:left .34s var(--spring),top .34s var(--spring),width .34s var(--spring),height .34s var(--spring),border-radius .34s var(--spring),background-color .25s,transform .34s var(--spring)}
+#shutter.down i{--s:.88}
+#shutter.drag i{transition-property:left,top,width,height,border-radius,background-color}
+.video #shutter i,.quick #shutter i{background:var(--red)}
+.locked #shutter i{left:25px;top:25px;width:30px;height:30px;border-radius:8px;background:var(--red)}
+#lock{position:absolute;left:50%;bottom:calc(100% + 22px);width:42px;height:42px;margin-left:-21px;border-radius:50%;display:grid;place-items:center;opacity:0;transform:translateY(14px) scale(.7);transition:opacity .25s,transform .45s var(--spring),background-color .2s,color .2s;pointer-events:none}
+.quick #lock{opacity:1;transform:none}
+.quick #lock.near{background-color:rgba(255,214,10,.95);color:#000;transform:scale(1.15)}
+#lockHint{position:absolute;left:50%;bottom:calc(100% + 76px);transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:600;letter-spacing:.02em;opacity:0;transition:opacity .25s;text-shadow:0 1px 8px rgba(0,0,0,.7);pointer-events:none}
+.quick #lockHint{opacity:.9}
+#modeRow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#thumb{position:relative;flex:none;width:54px;height:54px;border-radius:50%;background:#1c1c1e center/cover no-repeat;border:1.5px solid rgba(255,255,255,.38);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#thumb.pop{animation:pop .5s var(--spring)}
+#thumb[data-n]::after{content:attr(data-n);position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--acc);color:#000;font-size:12px;font-weight:700;line-height:20px;text-align:center}
+#modes{position:relative;display:flex;padding:4px;border-radius:999px}
+#modes button{position:relative;z-index:1;padding:9px 17px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.85)}
+#modes button.on{color:var(--acc)}
+#modeInd{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:999px;background:rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);transition:transform .45s var(--spring),width .45s var(--spring)}
+#flip{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center}
+#flip svg{transition:transform .55s var(--spring)}
+.rec #modes,.rec #flip,.rec #thumb{opacity:.3;pointer-events:none}
+</style>
+<footer id="bottom">
+  <div id="shutterRow" class="ui d2">
+    <div id="shutterWrap">
+      <div id="lockHint">Slide up to lock</div>
+      <div id="lock" class="glass"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2.2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+      <button id="shutter" aria-label="Shutter"><i></i></button>
+    </div>
+  </div>
+  <div id="modeRow" class="ui d3">
+    <button id="thumb" class="press" aria-label="Your photos and videos"></button>
+    <div id="modes" class="glass"><span id="modeInd"></span><button class="press" data-m="video">Video</button><button class="press" data-m="photo">Photo</button></div>
+    <button id="flip" class="glass press" aria-label="Switch camera"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 10.5A7.7 7.7 0 0 0 6 6.7L4.5 8.3"/><path d="M4.5 4.5v3.8h3.8"/><path d="M4.5 13.5A7.7 7.7 0 0 0 18 17.3l1.5-1.6"/><path d="M19.5 19.5v-3.8h-3.8"/></svg></button>
+  </div>
+</footer>
+
+<style>
+#panel{position:fixed;left:10px;right:10px;bottom:calc(var(--bot) + 10px);border-radius:36px;padding:22px 12px 18px;z-index:20;background-color:rgba(22,22,26,.55);opacity:0;transform:translateY(calc(100% + 40px));transition:transform .55s var(--spring),opacity .3s;pointer-events:none}
+.panel #panel{opacity:1;transform:none;pointer-events:auto}
+#tools{display:flex;flex-wrap:wrap;justify-content:center;row-gap:16px}
+.tool{width:33.333%;display:flex;flex-direction:column;align-items:center;gap:8px}
+.tool .ic{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.06);transition:color .2s,background-color .2s}
+.tool.on .ic{color:var(--acc)}
+.tool b{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+.tool small{font-size:11px;margin-top:-5px;color:rgba(255,255,255,.5)}
+.tool.on small{color:var(--acc)}
+#sub{display:none;padding:0 6px}
+.sub #tools{display:none}
+.sub #sub{display:block}
+#subHead{display:flex;align-items:center;gap:12px;padding-bottom:16px}
+#subBack{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08)}
+#subTitle{flex:1;font-size:16px;font-weight:600}
+#subVal{color:var(--acc);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,.2),rgba(255,255,255,.45))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-12px;border-radius:50%;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.45)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#fff}
+#evRow{display:flex;justify-content:space-between;align-items:center;color:rgba(255,255,255,.55);font-size:18px;padding:2px 4px 0}
+#evReset{font-size:13px;font-weight:600;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff}
+#filters{display:flex;gap:14px;overflow-x:auto;padding:4px 4px 8px;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x}
+#filters::-webkit-scrollbar{display:none}
+.fchip{flex:none;display:flex;flex-direction:column;align-items:center;gap:9px;scroll-snap-align:center}
+.fchip .sw{width:60px;height:60px;border-radius:50%;background:radial-gradient(circle at 38% 34%,#ffe1cc 0,#e3a07c 32%,#9b5a6b 58%,#2f5f86 82%,#162638 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.fchip.on .sw{outline:2px solid var(--acc);outline-offset:3px}
+.fchip span{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+.fchip.on span:last-child{color:var(--acc)}
+#toast{position:fixed;left:50%;top:calc(var(--top) + 64px);z-index:50;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap;opacity:0;transform:translate(-50%,-10px);transition:opacity .25s,transform .4s var(--spring);pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+<section id="panel" class="glass" aria-label="Camera controls">
+  <div id="tools"></div>
+  <div id="sub">
+    <div id="subHead">
+      <button id="subBack" class="press" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <b id="subTitle"></b><span id="subVal"></span>
+    </div>
+    <div id="subBody"></div>
+  </div>
+</section>
+<div id="toast" class="glass" role="status"></div>
+
+<style>
+#viewer{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:#000;opacity:0;transform:scale(1.04);pointer-events:none;transition:opacity .3s var(--ease),transform .45s var(--ease)}
+.view #viewer{opacity:1;transform:none;pointer-events:auto}
+#vTop{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--top) + 10px) 14px 10px}
+#vTop button{min-height:40px;padding:0 18px;border-radius:999px;font-weight:600}
+#vCount{font-size:13px;color:rgba(255,255,255,.65);font-variant-numeric:tabular-nums}
+#strip{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x}
+#strip::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;height:100%;display:flex;align-items:center;justify-content:center;padding:4px 12px;scroll-snap-align:center}
+.slide img,.slide video{max-width:100%;max-height:100%;border-radius:20px;object-fit:contain;background:#111;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#vBar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;padding:12px 16px calc(var(--bot) + 14px)}
+#vBar button{min-height:50px;padding:0 22px;border-radius:999px;font-size:16px;font-weight:600}
+#vDel{width:50px;padding:0!important;display:grid;place-items:center}
+#vSave{background:var(--acc);color:#000;box-shadow:0 8px 26px rgba(255,214,10,.28)}
+#vHint{width:100%;text-align:center;font-size:12px;color:rgba(255,255,255,.5)}
+#splash{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:#000;text-align:center;transition:opacity .55s var(--ease),transform .7s var(--ease)}
+.live #splash{opacity:0;transform:scale(1.08);pointer-events:none}
+#logo{width:92px;height:92px;filter:drop-shadow(0 14px 34px rgba(255,214,10,.14));animation:logoIn .7s var(--spring) both}
+#word{font-size:22px;font-weight:600;letter-spacing:-.01em;animation:fadeUp .6s .12s var(--ease) both}
+#word span{color:var(--acc)}
+#err{max-width:30ch;color:rgba(255,255,255,.72)}
+#retry{min-height:50px;padding:0 28px;border-radius:999px;background:var(--acc);color:#000;font-weight:700}
+</style>
+<div id="viewer" aria-label="Your photos and videos">
+  <div id="vTop">
+    <button id="vDone" class="glass press">Done</button>
+    <span id="vCount"></span>
+    <button id="vAll" class="glass press" hidden></button>
+  </div>
+  <div id="strip"></div>
+  <div id="vBar">
+    <button id="vDel" class="glass press" aria-label="Delete"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button id="vSave" class="press">Save Photo</button>
+    <p id="vHint">Save opens the share sheet. Tap “Save Image” or “Save Video”.</p>
+  </div>
+</div>
+
+<div id="splash">
+  <svg id="logo" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2b31"/><stop offset="1" stop-color="#050506"/></linearGradient><linearGradient id="lgRing" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient><radialGradient id="lgLens" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#3d3756"/><stop offset="1" stop-color="#08080c"/></radialGradient><linearGradient id="lgGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="120" height="120" rx="27" fill="url(#lgBg)"/><circle cx="60" cy="60" r="34.8" fill="none" stroke="url(#lgRing)" stroke-width="7"/><circle cx="60" cy="60" r="24" fill="url(#lgLens)"/><circle cx="52" cy="52" r="5.4" fill="#fff" fill-opacity=".6"/><circle cx="91" cy="29" r="5.4" fill="#ffd60a"/><rect width="120" height="120" rx="27" fill="url(#lgGloss)"/></svg>
+  <div id="word">Selfie<span>Cam</span></div>
+  <p id="err" hidden></p>
+  <button id="retry" class="press" hidden>Try again</button>
 </div>
 
 <script>
 {
   const $ = id => document.getElementById(id);
-  const video = $('video');
-  const st = { facing: 'user', stream: null, started: false, even: true, guide: true, soft: false, last: null };
+  const html = document.documentElement, body = document.body;
+  const video = $('video'), stage = $('stage');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const DEMO = location.hash === '#demo';
 
-  // remember chip choices on this phone
+  // ---------- settings ----------
+  const FILTERS = [
+    { id: 'natural', name: 'Natural', f: [] },
+    { id: 'vivid', name: 'Vivid', f: [['saturate', 1.35], ['contrast', 1.08]] },
+    { id: 'warm', name: 'Warm', f: [['sepia', 0.22], ['saturate', 1.15], ['brightness', 1.03]] },
+    { id: 'fade', name: 'Fade', f: [['contrast', 0.86], ['brightness', 1.07], ['saturate', 0.82]] },
+    { id: 'mono', name: 'Mono', f: [['grayscale', 1]] },
+    { id: 'noir', name: 'Noir', f: [['grayscale', 1], ['contrast', 1.3], ['brightness', 0.95]] }
+  ];
+  const ASPECTS = ['full', '4:3', '1:1'];
+  const ASPECT_NAMES = { full: 'Full', '4:3': '4:3', '1:1': '1:1' };
+  const FLASH_NAMES = { auto: 'Auto', on: 'On', off: 'Off' };
+  const S = { facing: 'user', mode: 'photo', flash: 'auto', timer: 0, exposure: 0, filter: 'natural', aspect: 'full', zoom: 1, even: true, soft: false, guide: true };
   try {
-    const s = JSON.parse(localStorage.getItem('selfiecam') || '{}');
-    for (const k of ['even', 'guide', 'soft']) if (typeof s[k] === 'boolean') st[k] = s[k];
+    const s = JSON.parse(localStorage.getItem('selfiecam2') || '{}');
+    for (const k in S) if (typeof s[k] === typeof S[k]) S[k] = s[k];
   } catch (e) {}
-  const remember = () => { try { localStorage.setItem('selfiecam', JSON.stringify({ even: st.even, guide: st.guide, soft: st.soft })); } catch (e) {} };
+  if (!(S.flash in FLASH_NAMES)) S.flash = 'auto';
+  if (![0, 3, 10].includes(S.timer)) S.timer = 0;
+  if (!ASPECTS.includes(S.aspect)) S.aspect = 'full';
+  if (!FILTERS.some(f => f.id === S.filter)) S.filter = 'natural';
+  if (![1, 2].includes(S.zoom)) S.zoom = 1;
+  if (!['photo', 'video'].includes(S.mode)) S.mode = 'photo';
+  if (!['user', 'environment'].includes(S.facing)) S.facing = 'user';
+  S.exposure = Math.max(-1.5, Math.min(1.5, Math.round(S.exposure * 10) / 10)) || 0;
+  const save = () => { try { localStorage.setItem('selfiecam2', JSON.stringify(S)); } catch (e) {} };
 
-  const chips = { even: $('even'), guide: $('guideBtn'), soft: $('soft') };
-  const paint = () => {
-    for (const k in chips) chips[k].setAttribute('aria-pressed', String(st[k]));
-    $('guide').hidden = !st.guide;
-  };
-  for (const k in chips) chips[k].addEventListener('click', () => { st[k] = !st[k]; paint(); remember(); });
-  paint();
+  const R = { stream: null, started: false, busy: false, shots: [], rec: null, recording: false, starting: false, cancel: false, locked: false, torchOK: false, torch: false, mic: null, raf: 0, t0: 0, tick: 0, rot: 0 };
 
-  // ---------- camera ----------
-  function stopCam() {
-    if (st.stream) st.stream.getTracks().forEach(t => t.stop());
-    st.stream = null;
+  // ---------- colour grading (same maths as the CSS filters, so preview = result) ----------
+  const fdef = () => FILTERS.find(f => f.id === S.filter) || FILTERS[0];
+  const ops = () => { const o = fdef().f.slice(); if (S.exposure) o.push(['brightness', Math.pow(2, S.exposure * 0.5)]); return o; };
+  const cssOf = o => o.length ? o.map(([k, v]) => k + '(' + (+v.toFixed(3)) + ')').join(' ') : 'none';
+  function opMat(k, v) {
+    const M = (a, b, c, d, e, f, g, h, i) => [[a, b, c, 0], [d, e, f, 0], [g, h, i, 0]];
+    if (k === 'brightness') return M(v, 0, 0, 0, v, 0, 0, 0, v);
+    if (k === 'contrast') { const o = (0.5 - 0.5 * v) * 255; return [[v, 0, 0, o], [0, v, 0, o], [0, 0, v, o]]; }
+    if (k === 'saturate') return M(.213 + .787 * v, .715 - .715 * v, .072 - .072 * v, .213 - .213 * v, .715 + .285 * v, .072 - .072 * v, .213 - .213 * v, .715 - .715 * v, .072 + .928 * v);
+    const s = 1 - Math.min(v, 1);
+    if (k === 'grayscale') return M(.2126 + .7874 * s, .7152 - .7152 * s, .0722 - .0722 * s, .2126 - .2126 * s, .7152 + .2848 * s, .0722 - .0722 * s, .2126 - .2126 * s, .7152 - .7152 * s, .0722 + .9278 * s);
+    return M(.393 + .607 * s, .769 - .769 * s, .189 - .189 * s, .349 - .349 * s, .686 + .314 * s, .168 - .168 * s, .272 - .272 * s, .534 - .534 * s, .131 + .869 * s); // sepia
+  }
+  function mul(A, B) {
+    const C = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) C[r][c] = A[r][0] * B[0][c] + A[r][1] * B[1][c] + A[r][2] * B[2][c];
+      C[r][3] = A[r][0] * B[0][3] + A[r][1] * B[1][3] + A[r][2] * B[2][3] + A[r][3];
+    }
+    return C;
+  }
+  const matOf = o => o.reduce((M, [k, v]) => mul(opMat(k, v), M), [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]);
+
+  function grade(c, x) {
+    const o = ops();
+    if (!o.length && !S.even) return;
+    const w = c.width, h = c.height, d = x.getImageData(0, 0, w, h), p = d.data;
+    const lut = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) lut[v] = v;
+    if (S.even) {
+      // measure the face area and nudge it to the same brightness every shot
+      const x0 = Math.round(w * .25), x1 = Math.round(w * .75), y0 = Math.round(h * .22), y1 = Math.round(h * .62);
+      let sum = 0, n = 0;
+      for (let y = y0; y < y1; y += 4) for (let i = (y * w + x0) * 4, e = (y * w + x1) * 4; i < e; i += 16) { sum += .2126 * p[i] + .7152 * p[i + 1] + .0722 * p[i + 2]; n++; }
+      if (n) {
+        const m = Math.min(Math.max(sum / n / 255, .04), .96);
+        const g = Math.min(Math.max(Math.log(.52) / Math.log(m), .72), 1.35);
+        if (Math.abs(g - 1) >= .03) for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, g);
+      }
+    }
+    if (o.length) {
+      const [A, B, C] = matOf(o);
+      for (let i = 0; i < p.length; i += 4) {
+        const r = lut[p[i]], g = lut[p[i + 1]], b = lut[p[i + 2]];
+        p[i] = A[0] * r + A[1] * g + A[2] * b + A[3];
+        p[i + 1] = B[0] * r + B[1] * g + B[2] * b + B[3];
+        p[i + 2] = C[0] * r + C[1] * g + C[2] * b + C[3];
+      }
+    } else {
+      for (let i = 0; i < p.length; i += 4) { p[i] = lut[p[i]]; p[i + 1] = lut[p[i + 1]]; p[i + 2] = lut[p[i + 2]]; }
+    }
+    x.putImageData(d, 0, 0);
   }
 
-  async function startCam() {
-    $('err').textContent = '';
-    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      $('err').textContent = 'The camera only works when this page is opened in Safari from an https:// address.';
-      $('start').hidden = false;
-      return;
-    }
-    stopCam();
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: st.facing, width: { ideal: 1920 }, height: { ideal: 1080 } }
-      });
-      st.stream = stream;
-      video.srcObject = stream;
-      video.classList.toggle('mirror', st.facing === 'user');
-      await video.play();
-      st.started = true;
-      $('start').hidden = true;
-    } catch (e) {
-      $('start').hidden = false;
-      $('err').textContent = e.name === 'NotAllowedError'
-        ? 'Camera access was blocked. Allow it (Settings → Apps → Safari → Camera), then tap Start again.'
-        : 'Couldn’t start the camera (' + e.name + ').';
-    }
-  }
-
-  $('go').addEventListener('click', startCam);
-  $('flip').addEventListener('click', () => { st.facing = st.facing === 'user' ? 'environment' : 'user'; startCam(); });
-
-  // keep the camera running in the background; only restart it if iOS shut it off
-  const live = () => !!st.stream && st.stream.getVideoTracks().some(t => t.readyState === 'live');
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && st.started && !live()) startCam();
-  });
-
-  // ---------- capture ----------
   function soften(c, x) {
     // blend in a slightly blurred copy: takes the edge off fine texture, never changes shape
     const s = document.createElement('canvas');
@@ -170,91 +333,553 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
     x.restore();
   }
 
-  function evenLight(c, x) {
-    // measure brightness where your face sits and nudge it to the same level every shot
-    const w = c.width, h = c.height;
-    const d = x.getImageData(0, 0, w, h), p = d.data;
-    const x0 = Math.round(w * .25), x1 = Math.round(w * .75), y0 = Math.round(h * .22), y1 = Math.round(h * .62);
-    let sum = 0, n = 0;
-    for (let y = y0; y < y1; y += 4) {
-      for (let i = (y * w + x0) * 4, e = (y * w + x1) * 4; i < e; i += 16) {
-        sum += .2126 * p[i] + .7152 * p[i + 1] + .0722 * p[i + 2]; n++;
-      }
-    }
-    if (!n) return;
-    const m = Math.min(Math.max(sum / n / 255, .04), .96);
-    let g = Math.log(.52) / Math.log(m);
-    g = Math.min(Math.max(g, .72), 1.35);
-    if (Math.abs(g - 1) < .03) return;
-    const lut = new Uint8ClampedArray(256);
-    for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, g);
-    for (let i = 0; i < p.length; i += 4) { p[i] = lut[p[i]]; p[i + 1] = lut[p[i + 1]]; p[i + 2] = lut[p[i + 2]]; }
-    x.putImageData(d, 0, 0);
-  }
-
-  function capture() {
-    const vw = video.videoWidth, vh = video.videoHeight;
-    if (!vw || !vh) return;
-
-    // crop the frame to exactly what the full-screen preview shows
-    const stage = $('stage'), ratio = stage.clientHeight / stage.clientWidth;
+  // ---------- framing ----------
+  function cropRect() {
+    const vw = video.videoWidth, vh = video.videoHeight, ratio = stage.clientHeight / stage.clientWidth;
     let cw = vw, ch = vh;
     if (ch / cw < ratio) cw = ch / ratio; else ch = cw * ratio;
-    cw = Math.round(cw); ch = Math.round(ch);
-    const sx = (vw - cw) / 2, sy = (vh - ch) / 2;
-
-    const c = document.createElement('canvas');
-    c.width = cw; c.height = ch;
-    const x = c.getContext('2d', { willReadFrequently: true });
-    if (st.facing === 'user') { x.translate(cw, 0); x.scale(-1, 1); } // keep the mirror view
-    x.drawImage(video, sx, sy, cw, ch, 0, 0, cw, ch);
-    x.setTransform(1, 0, 0, 1, 0, 0);
-
-    if (st.soft) soften(c, x);
-    if (st.even) evenLight(c, x);
-
-    const f = $('flash');
-    f.classList.add('on');
-    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
-    if (navigator.vibrate) navigator.vibrate(10);
-
-    const dataUrl = c.toDataURL('image/jpeg', 0.95);
-    c.toBlob(blob => {
-      if (!blob) return;
-      st.last = { blob, dataUrl };
-      $('thumb').style.backgroundImage = 'url("' + dataUrl + '")';
-      openViewer();
-    }, 'image/jpeg', 0.95);
+    cw /= S.zoom; ch /= S.zoom;
+    return { sx: (vw - cw) / 2, sy: (vh - ch) / 2, cw, ch };
+  }
+  function drawFrame(x, W, H, r) {
+    x.save();
+    if (S.facing === 'user') { x.translate(W, 0); x.scale(-1, 1); }
+    x.drawImage(video, r.sx, r.sy, r.cw, r.ch, 0, 0, W, H);
+    x.restore();
+  }
+  function applyView() {
+    const z = S.zoom, m = S.facing === 'user' ? -1 : 1;
+    video.style.transform = 'scale(' + (m * z) + ',' + z + ')';
+    video.style.filter = cssOf(ops());
+    html.dataset.aspect = S.aspect;
+    $('guide').style.opacity = S.guide ? 1 : 0;
+    body.classList.toggle('video', S.mode === 'video');
   }
 
-  $('shutter').addEventListener('click', capture);
+  // ---------- icons ----------
+  const svg = (p, s = 22) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
+  const badge = t => '<circle cx="18.6" cy="18.6" r="5" fill="currentColor" stroke="none"/><text x="18.6" y="21" text-anchor="middle" font-size="' + (String(t).length > 1 ? 5.6 : 7) + '" font-weight="800" fill="#000" stroke="none" font-family="-apple-system,system-ui,sans-serif">' + t + '</text>';
+  const I = {
+    flash: '<path d="M13.5 2.5 5 13.5h6.5l-1 8 8.5-11h-6.5z"/>',
+    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5l3-3M9.5 2.5h5"/>',
+    more: '<circle cx="5.5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+    exposure: '<path d="M12 4.5v7M8.5 8h7M7 17.5h10"/>',
+    filter: '<circle cx="12" cy="8.8" r="4.6"/><circle cx="8.7" cy="14.6" r="4.6"/><circle cx="15.3" cy="14.6" r="4.6"/>',
+    aspect: '<path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"/>',
+    sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 2.8V5M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M5.5 18.5l1.6-1.6M16.9 7.1l1.6-1.6"/>',
+    soft: '<path d="M12 3.5l1.9 4.9 4.9 1.9-4.9 1.9L12 17l-1.9-4.8-4.9-1.9 4.9-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+    guide: '<ellipse cx="12" cy="12" rx="6" ry="8" stroke-dasharray="2.6 2.4"/>'
+  };
+  const flashIcon = () => S.flash === 'off' ? I.flash + '<path d="M3.5 3.5l17 17"/>' : I.flash + (S.flash === 'auto' ? badge('A') : '');
+  const evText = () => S.exposure === 0 ? '0.0' : (S.exposure > 0 ? '+' : '−') + Math.abs(S.exposure).toFixed(1);
 
-  // ---------- review & save ----------
-  function openViewer() {
-    if (!st.last) return;
-    $('photo').src = st.last.dataUrl;
-    $('hint').textContent = 'Tap Save, then “Save Image”. Or press and hold the photo.';
-    $('viewer').hidden = false;
-  }
-  $('thumb').addEventListener('click', openViewer);
-  $('retake').addEventListener('click', () => { $('viewer').hidden = true; });
+  // ---------- controls panel ----------
+  const TOOLS = [
+    { id: 'flash', label: 'Flash', icon: flashIcon, val: () => FLASH_NAMES[S.flash], on: () => S.flash !== 'off', tap: () => cycleFlash() },
+    { id: 'timer', label: 'Timer', icon: () => I.timer + (S.timer ? badge(S.timer) : ''), val: () => S.timer ? S.timer + 's' : 'Off', on: () => S.timer > 0, tap: () => cycleTimer() },
+    { id: 'exposure', label: 'Exposure', icon: () => I.exposure, val: evText, on: () => S.exposure !== 0, tap: () => openSub('exposure') },
+    { id: 'filter', label: 'Filter', icon: () => I.filter, val: () => fdef().name, on: () => S.filter !== 'natural', tap: () => openSub('filter') },
+    { id: 'aspect', label: 'Aspect', icon: () => I.aspect, val: () => ASPECT_NAMES[S.aspect], on: () => false, tap: () => { S.aspect = ASPECTS[(ASPECTS.indexOf(S.aspect) + 1) % ASPECTS.length]; changed(); } },
+    { id: 'even', label: 'Even light', icon: () => I.sun, val: () => S.even ? 'On' : 'Off', on: () => S.even, tap: () => { S.even = !S.even; changed(); } },
+    { id: 'soft', label: 'Soft', icon: () => I.soft, val: () => S.soft ? 'On' : 'Off', on: () => S.soft, tap: () => { S.soft = !S.soft; changed(); } },
+    { id: 'guide', label: 'Guide', icon: () => I.guide, val: () => S.guide ? 'On' : 'Off', on: () => S.guide, tap: () => { S.guide = !S.guide; changed(); } }
+  ];
+  $('tools').innerHTML = TOOLS.map(t => '<button class="tool press" data-t="' + t.id + '"><span class="ic"></span><b>' + t.label + '</b><small></small></button>').join('');
+  $('tools').addEventListener('click', e => { const b = e.target.closest('.tool'); if (b) TOOLS.find(t => t.id === b.dataset.t).tap(); });
 
-  function stamp() {
-    const d = new Date(), z = v => String(v).padStart(2, '0');
-    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds());
-  }
-
-  $('saveBtn').addEventListener('click', async () => {
-    if (!st.last) return;
-    const file = new File([st.last.blob], 'SelfieCam ' + stamp() + '.jpg', { type: 'image/jpeg' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return; }
-      catch (e) { if (e.name === 'AbortError') return; }
+  function paintTools() {
+    for (const t of TOOLS) {
+      const b = $('tools').querySelector('[data-t="' + t.id + '"]');
+      b.classList.toggle('on', t.on());
+      b.firstElementChild.innerHTML = svg(t.icon(), 24);
+      b.lastElementChild.textContent = t.val();
     }
-    $('hint').textContent = 'Press and hold the photo, then tap “Save to Photos”.';
+  }
+  function paintQuick() {
+    $('qFlash').innerHTML = svg(flashIcon());
+    $('qFlash').classList.toggle('on', S.flash === 'on');
+    $('qTimer').innerHTML = svg(I.timer + (S.timer ? badge(S.timer) : ''));
+    $('qTimer').classList.toggle('on', S.timer > 0);
+    $('qMore').innerHTML = svg(I.more);
+    $('qMore').classList.toggle('on', body.classList.contains('panel'));
+  }
+  function paintZoom() {
+    $('zoom').innerHTML = [1, 2].map(z => '<button class="press' + (S.zoom === z ? ' on' : '') + '" data-z="' + z + '" aria-label="Zoom ' + z + 'x">' + (S.zoom === z ? z + '×' : z) + '</button>').join('');
+  }
+  function placeModeInd() {
+    const b = document.querySelector('#modes button.on');
+    if (!b || !b.offsetWidth) return;
+    $('modeInd').style.width = b.offsetWidth + 'px';
+    $('modeInd').style.transform = 'translateX(' + b.offsetLeft + 'px)';
+  }
+  function paintMode() {
+    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
+    placeModeInd();
+  }
+  function paintAll() { paintQuick(); paintTools(); paintZoom(); paintMode(); }
+  function changed() { save(); applyView(); paintAll(); }
+
+  function cycleFlash() {
+    S.flash = { auto: 'on', on: 'off', off: 'auto' }[S.flash];
+    changed();
+    if (S.flash !== 'off' && S.facing !== 'user' && !R.torchOK) toast('Flash isn’t available on this camera');
+    else toast('Flash ' + FLASH_NAMES[S.flash]);
+  }
+  function cycleTimer() {
+    S.timer = { 0: 3, 3: 10, 10: 0 }[S.timer];
+    changed();
+    toast(S.timer ? 'Timer ' + S.timer + ' seconds' : 'Timer off');
+  }
+  function openPanel() { body.classList.add('panel'); body.classList.remove('sub'); paintQuick(); }
+  function closePanel() { body.classList.remove('panel', 'sub'); paintQuick(); }
+
+  function openSub(kind) {
+    body.classList.add('sub');
+    const sb = $('subBody');
+    if (kind === 'exposure') {
+      $('subTitle').textContent = 'Exposure';
+      $('subVal').textContent = evText();
+      sb.innerHTML = '<input id="ev" type="range" min="-1.5" max="1.5" step="0.1" aria-label="Exposure"><div id="evRow"><span>−</span><button id="evReset" class="press">Reset</button><span>+</span></div>';
+      const ev = $('ev');
+      ev.value = S.exposure;
+      ev.addEventListener('input', () => { S.exposure = Math.round(+ev.value * 10) / 10; applyView(); $('subVal').textContent = evText(); });
+      ev.addEventListener('change', () => { save(); paintTools(); });
+      $('evReset').addEventListener('click', () => { S.exposure = 0; ev.value = 0; $('subVal').textContent = evText(); changed(); });
+    } else {
+      $('subTitle').textContent = 'Filter';
+      $('subVal').textContent = fdef().name;
+      sb.innerHTML = '<div id="filters">' + FILTERS.map(f => '<button class="fchip press' + (f.id === S.filter ? ' on' : '') + '" data-f="' + f.id + '"><span class="sw" style="filter:' + cssOf(f.f) + '"></span><span>' + f.name + '</span></button>').join('') + '</div>';
+      $('filters').addEventListener('click', e => {
+        const b = e.target.closest('.fchip'); if (!b) return;
+        S.filter = b.dataset.f; changed();
+        $('subVal').textContent = fdef().name;
+        $('filters').querySelectorAll('.fchip').forEach(c => c.classList.toggle('on', c === b));
+      });
+    }
+  }
+  $('subBack').addEventListener('click', () => { body.classList.remove('sub'); paintTools(); });
+
+  // ---------- toast ----------
+  let toastT = 0;
+  function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1700); }
+
+  // ---------- camera ----------
+  const live = () => !!R.stream && R.stream.getVideoTracks().some(t => t.readyState === 'live');
+  function stopTracks() { if (R.stream) R.stream.getTracks().forEach(t => t.stop()); R.stream = null; }
+  function firstFrame() {
+    return new Promise(res => {
+      let done = false;
+      const fin = () => { if (done) return; done = true; requestAnimationFrame(() => requestAnimationFrame(res)); };
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fin);
+      else if (video.readyState >= 2) fin();
+      else video.addEventListener('loadeddata', fin, { once: true });
+      setTimeout(fin, 1500);
+    });
+  }
+  function demoStream() {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+    const x = c.getContext('2d'); let t = 0; const face = S.facing;
+    (function d() {
+      t++;
+      const g = x.createLinearGradient(0, 0, 1080, 1920); g.addColorStop(0, '#5b2a86'); g.addColorStop(1, '#1d6f8c');
+      x.fillStyle = g; x.fillRect(0, 0, 1080, 1920);
+      x.fillStyle = '#e8b89a'; x.beginPath(); x.ellipse(540 + Math.sin(t / 30) * 40, 840, 230, 300, 0, 0, 7); x.fill();
+      x.fillStyle = '#fff'; x.font = 'bold 90px sans-serif'; x.fillText(face === 'user' ? 'FRONT' : 'BACK', 80, 260);
+      requestAnimationFrame(d);
+    })();
+    return c.captureStream(30);
+  }
+  function showErr(msg) {
+    $('splash').hidden = false;
+    body.classList.remove('live');
+    $('err').textContent = msg; $('err').hidden = false; $('retry').hidden = false;
+  }
+  function ready() {
+    body.classList.add('live');
+    $('freeze').classList.remove('show');
+    requestAnimationFrame(() => video.classList.remove('nt'));
+    placeModeInd();
+    setTimeout(() => { if (body.classList.contains('live')) $('splash').hidden = true; }, 800);
+  }
+  async function startCam() {
+    $('err').hidden = true; $('retry').hidden = true;
+    if (!DEMO && (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)) {
+      showErr('Open SelfieCam in Safari from its https:// link to use the camera.');
+      return;
+    }
+    const t0 = performance.now();
+    stopTracks();
+    try {
+      const s = DEMO ? demoStream() : await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: S.facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+      R.stream = s;
+      video.srcObject = s;
+      applyView();
+      await video.play().catch(() => {});
+      const tr = s.getVideoTracks()[0];
+      let caps = {};
+      try { caps = tr.getCapabilities ? tr.getCapabilities() : {}; } catch (e) {}
+      R.torchOK = !!caps.torch; R.torch = false;
+      R.started = true;
+      await firstFrame();
+      const wait = 380 - (performance.now() - t0);
+      if (!body.classList.contains('live') && wait > 0) await sleep(wait);
+      ready();
+    } catch (e) {
+      $('freeze').classList.remove('show');
+      showErr(e && e.name === 'NotAllowedError'
+        ? 'Camera access is off. Allow it in Settings → Apps → Safari → Camera, then try again.'
+        : 'The camera couldn’t start' + (e && e.name ? ' (' + e.name + ')' : '') + '.');
+    }
+  }
+  async function torch(on) {
+    const tr = R.stream && R.stream.getVideoTracks()[0];
+    if (!tr || !R.torchOK) return false;
+    try { await tr.applyConstraints({ advanced: [{ torch: on }] }); R.torch = on; return true; } catch (e) { return false; }
+  }
+  function doFreeze() {
+    const f = $('freeze');
+    if (!video.videoWidth) return;
+    f.width = Math.max(1, stage.clientWidth >> 1);
+    f.height = Math.max(1, stage.clientHeight >> 1);
+    try { drawFrame(f.getContext('2d'), f.width, f.height, cropRect()); } catch (e) { return; }
+    const css = cssOf(ops());
+    f.style.filter = (css === 'none' ? '' : css + ' ') + 'blur(14px) brightness(.85)';
+    f.classList.add('show');
+  }
+  function flip() {
+    if (R.recording || R.starting || R.busy) return;
+    doFreeze();
+    video.classList.add('nt');
+    R.rot += 180;
+    $('flip').firstElementChild.style.transform = 'rotate(' + R.rot + 'deg)';
+    S.facing = S.facing === 'user' ? 'environment' : 'user';
+    save();
+    startCam();
+  }
+  function dark() {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(video, 0, 0, 24, 24);
+      const p = x.getImageData(0, 0, 24, 24).data;
+      let s = 0;
+      for (let i = 0; i < p.length; i += 4) s += .2126 * p[i] + .7152 * p[i + 1] + .0722 * p[i + 2];
+      return s / (p.length / 4) / 255 < 0.28;
+    } catch (e) { return false; }
+  }
+
+  // ---------- photo ----------
+  async function countdown(n) {
+    const el = $('count');
+    for (let i = n; i > 0; i--) {
+      el.textContent = i; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick');
+      await sleep(1000);
+    }
+    el.textContent = ''; el.classList.remove('tick');
+  }
+  function blink() { const b = $('blink'); b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
+  async function takePhoto() {
+    if (R.busy || !video.videoWidth) return;
+    R.busy = true; closePanel();
+    try {
+      if (S.timer) await countdown(S.timer);
+      let fl = null;
+      if (S.flash === 'on' || (S.flash === 'auto' && dark())) {
+        if (S.facing === 'user') { $('flashScreen').classList.add('on'); await sleep(420); fl = 'screen'; }
+        else if (await torch(true)) { await sleep(450); fl = 'torch'; }
+        else if (S.flash === 'on') toast('Flash isn’t available on this camera');
+      }
+      const r = cropRect(), W = Math.round(r.cw * S.zoom), H = Math.round(r.ch * S.zoom);
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      drawFrame(x, W, H, r);
+      if (fl === 'screen') $('flashScreen').classList.remove('on'); else if (fl === 'torch') torch(false);
+      blink();
+      await sleep(30);
+      if (S.soft) soften(c, x);
+      grade(c, x);
+      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.95));
+      if (blob) addShot({ kind: 'photo', blob, url: URL.createObjectURL(blob) });
+    } catch (e) {
+      toast('Couldn’t take the photo');
+    } finally {
+      R.busy = false;
+    }
+  }
+
+  // ---------- video ----------
+  function pickType() {
+    if (!MediaRecorder.isTypeSupported) return '';
+    return ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  }
+  function filterOK(x) { try { x.filter = 'brightness(1.01)'; const ok = x.filter === 'brightness(1.01)'; x.filter = 'none'; return ok; } catch (e) { return false; } }
+  function recUI() {
+    const on = R.recording || R.starting;
+    body.classList.toggle('rec', on);
+    body.classList.toggle('quick', on && !R.locked);
+    body.classList.toggle('locked', on && R.locked);
+  }
+  async function startRec(quick) {
+    if (R.recording || R.starting || R.busy || !video.videoWidth) return;
+    if (!window.MediaRecorder) { toast('Video isn’t supported on this device'); return; }
+    R.starting = true; R.cancel = false; R.locked = !quick; recUI(); closePanel();
+    if (!quick && S.timer) { R.busy = true; await countdown(S.timer); R.busy = false; }
+    let mic = null;
+    if (!DEMO) { try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { mic = null; } }
+    if (R.cancel) { if (mic) mic.getTracks().forEach(t => t.stop()); R.starting = false; recUI(); return; }
+    try {
+      const r = cropRect();
+      let W = r.cw * S.zoom, H = r.ch * S.zoom;
+      const k = Math.min(1, 1080 / Math.min(W, H));
+      W = Math.round(W * k / 2) * 2; H = Math.round(H * k / 2) * 2;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d');
+      const css = cssOf(ops()), useF = css !== 'none' && filterOK(x), mirror = S.facing === 'user';
+      const draw = () => {
+        x.save();
+        if (useF) x.filter = css;
+        if (mirror) { x.translate(W, 0); x.scale(-1, 1); }
+        x.drawImage(video, r.sx, r.sy, r.cw, r.ch, 0, 0, W, H);
+        x.restore();
+      };
+      draw();
+      const poster = c.toDataURL('image/jpeg', 0.7);
+      const vs = c.captureStream ? c.captureStream(30) : R.stream;
+      const tracks = [...vs.getVideoTracks(), ...(mic ? mic.getAudioTracks() : [])];
+      const type = pickType();
+      const rec = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type, videoBitsPerSecond: 8000000 } : undefined);
+      const chunks = [];
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        const t = (rec.mimeType || type || 'video/mp4').split(';')[0];
+        const blob = new Blob(chunks, { type: t });
+        if (vs !== R.stream) vs.getTracks().forEach(tr => tr.stop());
+        if (blob.size > 1000) addShot({ kind: 'video', blob, url: URL.createObjectURL(blob), poster, ext: t.includes('webm') ? 'webm' : 'mp4' });
+      };
+      R.rec = rec; R.mic = mic; R.recording = true; R.starting = false; recUI();
+      if (S.flash === 'on' && S.facing !== 'user') await torch(true);
+      rec.start(500);
+      R.t0 = performance.now();
+      const loop = () => { if (!R.recording) return; draw(); R.raf = requestAnimationFrame(loop); };
+      loop();
+      $('rectime').textContent = '00:00';
+      R.tick = setInterval(() => {
+        const s = Math.floor((performance.now() - R.t0) / 1000);
+        $('rectime').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      }, 250);
+    } catch (e) {
+      R.recording = false; R.starting = false;
+      if (mic) mic.getTracks().forEach(t => t.stop());
+      recUI();
+      toast('Couldn’t start recording');
+    }
+  }
+  function stopRec() {
+    if (R.starting) { R.cancel = true; return; }
+    if (!R.recording) return;
+    R.recording = false;
+    cancelAnimationFrame(R.raf);
+    clearInterval(R.tick);
+    try { if (R.rec && R.rec.state !== 'inactive') R.rec.stop(); } catch (e) {}
+    if (R.mic) R.mic.getTracks().forEach(t => t.stop());
+    R.mic = null;
+    if (R.torch) torch(false);
+    R.locked = false;
+    recUI();
+  }
+
+  // ---------- shutter: tap = photo, hold = video, slide up = lock ----------
+  const sh = $('shutter'), LOCK = 78;
+  let P = null;
+  function setDrag(dy) {
+    const d = Math.min(dy, LOCK);
+    sh.style.setProperty('--dy', -d + 'px');
+    sh.classList.toggle('drag', dy > 0);
+    $('lock').classList.toggle('near', dy > LOCK * 0.8);
+  }
+  sh.addEventListener('pointerdown', e => {
+    if (e.button > 0 || P) return;
+    e.preventDefault();
+    closePanel();
+    try { sh.setPointerCapture(e.pointerId); } catch (err) {}
+    sh.classList.add('down');
+    P = { id: e.pointerId, y: e.clientY, hold: false, stop: R.recording || R.starting };
+    if (!P.stop && !R.busy) P.timer = setTimeout(() => { if (P && !P.stop) { P.hold = true; startRec(true); } }, 320);
+  });
+  sh.addEventListener('pointermove', e => {
+    if (!P || e.pointerId !== P.id || !P.hold) return;
+    const dy = Math.max(0, P.y - e.clientY);
+    setDrag(dy);
+    if (dy > LOCK && !R.locked && (R.recording || R.starting)) {
+      R.locked = true; recUI(); setDrag(0);
+      if (navigator.vibrate) navigator.vibrate(12);
+    }
+  });
+  const shUp = e => {
+    if (!P || e.pointerId !== P.id) return;
+    clearTimeout(P.timer);
+    sh.classList.remove('down');
+    const p = P; P = null;
+    setDrag(0);
+    if (e.type === 'pointercancel') {
+      if (p.hold && (R.recording || R.starting)) { R.locked = true; recUI(); }
+      return;
+    }
+    if (p.stop) { stopRec(); return; }
+    if (p.hold) { if (!R.locked) stopRec(); return; }
+    if (R.busy) return;
+    if (S.mode === 'video') startRec(false); else takePhoto();
+  };
+  sh.addEventListener('pointerup', shUp);
+  sh.addEventListener('pointercancel', shUp);
+  sh.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (R.recording) stopRec(); else if (S.mode === 'video') startRec(false); else takePhoto();
   });
 
-  // open straight into the camera
+  // ---------- gallery ----------
+  function addShot(s) {
+    s.saved = false; s.time = new Date();
+    R.shots.push(s);
+    paintThumb(true);
+  }
+  function paintThumb(pop) {
+    const t = $('thumb'), last = R.shots[R.shots.length - 1];
+    t.style.backgroundImage = last ? 'url("' + (last.kind === 'video' ? last.poster : last.url) + '")' : '';
+    const n = R.shots.filter(s => !s.saved).length;
+    if (n) t.dataset.n = n; else delete t.dataset.n;
+    if (pop) { t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); }
+  }
+  const strip = $('strip');
+  const cur = () => Math.min(R.shots.length - 1, Math.max(0, Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth))));
+  function renderStrip() {
+    strip.innerHTML = R.shots.map((s, i) => '<div class="slide">' + (s.kind === 'video'
+      ? '<video src="' + s.url + '" poster="' + s.poster + '" playsinline controls loop preload="metadata"></video>'
+      : '<img src="' + s.url + '" alt="Photo ' + (i + 1) + '">') + '</div>').join('');
+  }
+  function updateViewer() {
+    if (!R.shots.length) return;
+    const i = cur(), s = R.shots[i];
+    $('vCount').textContent = (i + 1) + ' of ' + R.shots.length;
+    $('vSave').textContent = s.saved ? 'Saved ✓' : (s.kind === 'video' ? 'Save Video' : 'Save Photo');
+    const n = R.shots.filter(x => !x.saved).length;
+    $('vAll').hidden = n < 2;
+    $('vAll').textContent = 'Save all ' + n;
+    [...strip.children].forEach((sl, k) => { const v = sl.querySelector('video'); if (v && k !== i) v.pause(); });
+  }
+  function openViewer() {
+    if (!R.shots.length || R.recording) return;
+    renderStrip();
+    body.classList.add('view');
+    requestAnimationFrame(() => { strip.scrollLeft = (R.shots.length - 1) * strip.clientWidth; updateViewer(); });
+  }
+  function closeViewer() {
+    body.classList.remove('view');
+    strip.querySelectorAll('video').forEach(v => v.pause());
+    setTimeout(() => { if (!body.classList.contains('view')) strip.innerHTML = ''; }, 400);
+  }
+  let scrollRaf = 0;
+  strip.addEventListener('scroll', () => { cancelAnimationFrame(scrollRaf); scrollRaf = requestAnimationFrame(updateViewer); });
+  function fileName(s, i) {
+    const d = s.time, z = v => String(v).padStart(2, '0');
+    return 'SelfieCam ' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '-' + (i + 1) + '.' + (s.kind === 'video' ? s.ext : 'jpg');
+  }
+  async function shareShots(list) {
+    const files = list.map(s => new File([s.blob], fileName(s, R.shots.indexOf(s)), { type: s.blob.type || (s.kind === 'video' ? 'video/mp4' : 'image/jpeg') }));
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try {
+        await navigator.share({ files });
+        list.forEach(s => { s.saved = true; });
+        updateViewer(); paintThumb();
+      } catch (e) {
+        if (e.name !== 'AbortError') toast('Couldn’t open the share sheet');
+      }
+    } else {
+      $('vHint').textContent = 'Press and hold the photo, then tap “Save to Photos”.';
+    }
+  }
+  $('thumb').addEventListener('click', openViewer);
+  $('vDone').addEventListener('click', closeViewer);
+  $('vSave').addEventListener('click', () => { const s = R.shots[cur()]; if (s) shareShots([s]); });
+  $('vAll').addEventListener('click', () => { const l = R.shots.filter(s => !s.saved); if (l.length) shareShots(l); });
+  $('vDel').addEventListener('click', () => {
+    const i = cur(), s = R.shots[i];
+    if (!s) return;
+    URL.revokeObjectURL(s.url);
+    R.shots.splice(i, 1);
+    paintThumb();
+    if (!R.shots.length) { closeViewer(); return; }
+    renderStrip();
+    requestAnimationFrame(() => { strip.scrollLeft = Math.min(i, R.shots.length - 1) * strip.clientWidth; updateViewer(); });
+  });
+
+  // ---------- other controls ----------
+  $('qFlash').addEventListener('click', cycleFlash);
+  $('qTimer').addEventListener('click', cycleTimer);
+  $('qMore').addEventListener('click', () => body.classList.contains('panel') ? closePanel() : openPanel());
+  $('flip').addEventListener('click', flip);
+  $('retry').addEventListener('click', startCam);
+  $('zoom').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.zoom = +b.dataset.z; changed(); });
+  $('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+  function setMode(m) { if (R.recording || R.starting || S.mode === m) return; S.mode = m; changed(); }
+
+  // tap the picture to close the panel; swipe it sideways to switch Photo / Video
+  let G = null;
+  stage.addEventListener('pointerdown', e => { G = { x: e.clientX, y: e.clientY }; });
+  stage.addEventListener('pointerup', e => {
+    if (!G) return;
+    const dx = e.clientX - G.x, dy = e.clientY - G.y;
+    G = null;
+    if (body.classList.contains('panel')) { closePanel(); return; }
+    if (Math.abs(dx) > 50 && Math.abs(dy) < 70) setMode(dx > 0 ? 'video' : 'photo');
+  });
+  document.addEventListener('pointerdown', e => {
+    if (body.classList.contains('panel') && !e.target.closest('#panel,#quick,#stage')) closePanel();
+  });
+
+  // springy press feedback on every button
+  const downs = new Set();
+  document.addEventListener('pointerdown', e => { const b = e.target.closest('.press'); if (b) { b.classList.add('down'); downs.add(b); } }, true);
+  const clearDowns = () => { downs.forEach(b => b.classList.remove('down')); downs.clear(); };
+  document.addEventListener('pointerup', clearDowns, true);
+  document.addEventListener('pointercancel', clearDowns, true);
+
+  // keep the camera running in the background; only restart it if iOS shut it off
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (R.recording || R.starting) stopRec(); if (R.torch) torch(false); return; }
+    if (R.started && !live()) startCam();
+  });
+  addEventListener('resize', placeModeInd);
+
+  // ---------- Home Screen icon, drawn from the logo ----------
+  function drawLogo(x, s, full) {
+    const k = s / 120;
+    x.save(); x.scale(k, k);
+    const rr = r => { x.beginPath(); x.moveTo(r, 0); x.arcTo(120, 0, 120, 120, r); x.arcTo(120, 120, 0, 120, r); x.arcTo(0, 120, 0, 0, r); x.arcTo(0, 0, 120, 0, r); x.closePath(); };
+    const rad = full ? 0 : 27;
+    let g = x.createLinearGradient(0, 0, 120, 120); g.addColorStop(0, '#2b2b31'); g.addColorStop(1, '#050506');
+    rr(rad); x.fillStyle = g; x.fill();
+    g = x.createLinearGradient(0, 25, 0, 95); g.addColorStop(0, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,.35)');
+    x.lineWidth = 7; x.strokeStyle = g; x.beginPath(); x.arc(60, 60, 34.8, 0, Math.PI * 2); x.stroke();
+    g = x.createRadialGradient(54, 51, 2, 60, 60, 26); g.addColorStop(0, '#3d3756'); g.addColorStop(1, '#08080c');
+    x.fillStyle = g; x.beginPath(); x.arc(60, 60, 24, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.6)'; x.beginPath(); x.arc(52, 52, 5.4, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#ffd60a'; x.beginPath(); x.arc(91, 29, 5.4, 0, Math.PI * 2); x.fill();
+    g = x.createLinearGradient(0, 0, 0, 120); g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(0.5, 'rgba(255,255,255,0)');
+    rr(rad); x.fillStyle = g; x.fill();
+    x.restore();
+  }
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 180;
+    drawLogo(c.getContext('2d'), 180, true);
+    const u = c.toDataURL('image/png');
+    $('touchIcon').href = u; $('favIcon').href = u;
+  } catch (e) {}
+
+  // ---------- go ----------
+  applyView();
+  paintAll();
   startCam();
 }
 </script>

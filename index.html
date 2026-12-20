@@ -46,6 +46,10 @@ svg{display:block}
 .live #lens{filter:none;transform:none}
 #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s var(--ease),transform .4s var(--ease),filter .3s}
 .live #video{opacity:1}
+#view{position:absolute;inset:0;width:100%;height:100%;display:none;opacity:0;transition:opacity .5s var(--ease)}
+.gl #view{display:block}
+.live #view{opacity:1}
+.gl #video{opacity:.001!important;transition:none}
 #freeze{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .45s var(--ease)}
 #freeze.show{opacity:1;transition:none}
 #guide{position:absolute;inset:0;pointer-events:none;transition:opacity .3s}
@@ -61,7 +65,7 @@ svg{display:block}
 #ringPct{min-width:34px;text-align:right;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.8)}
 </style>
 <div id="stage">
-  <div id="lens"><video id="video" playsinline muted autoplay></video></div>
+  <div id="lens"><video id="video" playsinline muted autoplay></video><canvas id="view"></canvas></div>
   <canvas id="freeze"></canvas>
   <div id="guide"><div id="oval"></div><div id="eyes"></div></div>
   <div id="count"></div>
@@ -267,7 +271,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   const ASPECTS = ['full', '4:3', '1:1'];
   const ASPECT_NAMES = { full: 'Full', '4:3': '4:3', '1:1': '1:1' };
   const FLASH_NAMES = { auto: 'Auto', on: 'On', off: 'Off' };
-  const S = { facing: 'user', mode: 'photo', flash: 'off', timer: 0, exposure: 0, filter: 'natural', aspect: 'full', zoom: 1, even: false, soft: false, guide: true, ring: false, ringLvl: 70 };
+  const REFINE_NAMES = ['Off', 'Subtle', 'More'], REFINE_AMT = [0, 0.6, 1];
+  const S = { facing: 'user', mode: 'photo', flash: 'off', timer: 0, exposure: 0, filter: 'natural', aspect: 'full', zoom: 1, even: false, refine: 1, guide: true, ring: false, ringLvl: 70 };
   try {
     let s = JSON.parse(localStorage.getItem('selfiecam3') || 'null');
     if (!s) { s = JSON.parse(localStorage.getItem('selfiecam2') || '{}'); delete s.even; if (s.flash === 'auto') s.flash = 'off'; }
@@ -275,6 +280,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   } catch (e) {}
   if (!(S.flash in FLASH_NAMES)) S.flash = 'auto';
   if (![0, 3, 10].includes(S.timer)) S.timer = 0;
+  if (![0, 1, 2].includes(S.refine)) S.refine = 1;
   if (!ASPECTS.includes(S.aspect)) S.aspect = 'full';
   if (!FILTERS.some(f => f.id === S.filter)) S.filter = 'natural';
   if (![1, 2].includes(S.zoom)) S.zoom = 1;
@@ -284,7 +290,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   S.exposure = Math.max(-1.5, Math.min(1.5, Math.round(S.exposure * 10) / 10)) || 0;
   const save = () => { try { localStorage.setItem('selfiecam3', JSON.stringify(S)); } catch (e) {} };
 
-  const R = { stream: null, started: false, busy: false, shots: [], rec: null, recording: false, starting: false, cancel: false, locked: false, torchOK: false, torch: false, mic: null, raf: 0, t0: 0, tick: 0, rot: 0 };
+  const R = { stream: null, started: false, busy: false, shots: [], rec: null, recording: false, starting: false, cancel: false, locked: false, torchOK: false, torch: false, mic: null, raf: 0, t0: 0, tick: 0, rot: 0, gamma: 1, want: null };
 
   // ---------- colour grading (same maths as the CSS filters, so preview = result) ----------
   const fdef = () => FILTERS.find(f => f.id === S.filter) || FILTERS[0];
@@ -372,7 +378,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   function applyView() {
     const z = S.zoom, m = S.facing === 'user' ? -1 : 1;
     video.style.transform = 'scale(' + (m * z) + ',' + z + ')';
-    video.style.filter = cssOf(ops());
+    video.style.filter = gl ? 'none' : cssOf(ops());
     html.dataset.aspect = S.aspect;
     $('guide').style.opacity = S.guide ? 1 : 0;
     body.classList.toggle('video', S.mode === 'video');
@@ -407,7 +413,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     { id: 'filter', label: 'Filter', icon: () => I.filter, val: () => fdef().name, on: () => S.filter !== 'natural', tap: () => openSub('filter') },
     { id: 'aspect', label: 'Aspect', icon: () => I.aspect, val: () => ASPECT_NAMES[S.aspect], on: () => false, tap: () => { S.aspect = ASPECTS[(ASPECTS.indexOf(S.aspect) + 1) % ASPECTS.length]; changed(); } },
     { id: 'even', label: 'Even light', icon: () => I.sun, val: () => S.even ? 'On' : 'Off', on: () => S.even, tap: () => { S.even = !S.even; changed(); } },
-    { id: 'soft', label: 'Soft', icon: () => I.soft, val: () => S.soft ? 'On' : 'Off', on: () => S.soft, tap: () => { S.soft = !S.soft; changed(); } },
+    { id: 'refine', label: 'Refine', icon: () => I.soft, val: () => REFINE_NAMES[S.refine], on: () => S.refine > 0, tap: () => { S.refine = (S.refine + 1) % 3; changed(); toast('Refine: ' + REFINE_NAMES[S.refine]); } },
     { id: 'guide', label: 'Guide', icon: () => I.guide, val: () => S.guide ? 'On' : 'Off', on: () => S.guide, tap: () => { S.guide = !S.guide; changed(); } }
   ];
   const lbl = t => typeof t.label === 'function' ? t.label() : t.label;
@@ -525,6 +531,129 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   let toastT = 0;
   function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1700); }
 
+  // ---------- GPU picture pipeline: what you see is exactly what gets saved ----------
+  const view = $('view');
+  let gl = null, U = {}, tex = null;
+  const VS = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+  const FS = [
+    'precision highp float;',
+    'varying vec2 v;',
+    'uniform sampler2D t;uniform vec4 crop;uniform float mir;uniform vec2 tx;',
+    'uniform mat3 M;uniform vec3 O;uniform float gam;uniform float amt;',
+    'vec3 toY(vec3 c){float y=dot(c,vec3(.299,.587,.114));return vec3(y,(c.b-y)*.564,(c.r-y)*.713);}',
+    'vec3 toR(vec3 q){float r=q.x+1.403*q.z;float b=q.x+1.773*q.y;return vec3(r,(q.x-.299*r-.114*b)/.587,b);}',
+    'void main(){',
+    '  vec2 uv=crop.xy+vec2(mir>.5?1.-v.x:v.x,1.-v.y)*crop.zw;',
+    '  vec3 c=texture2D(t,uv).rgb;',
+    '  if(amt>.001){',
+    '    vec3 q=toY(c);',
+    // soft skin-tone mask in YCbCr
+    '    float sk=smoothstep(.02,.05,q.z)*(1.-smoothstep(.17,.23,q.z))*smoothstep(-.24,-.17,q.y)*(1.-smoothstep(-.01,.04,q.y))*smoothstep(.1,.25,q.x);',
+    '    float sl=mix(.028,.055,sk)*(.55+.45*amt);',
+    '    float sc=sl*2.6;',
+    '    float ay=q.x,wy=1.;vec2 ac=q.yz;float wc=1.;',
+    '    for(int i=0;i<16;i++){',
+    '      float fi=float(i);',
+    '      float rad=(i<8?1.4:3.1)*(1.+.5*sk);',
+    '      float an=fi*.7853982+(i<8?0.:.3926991);',
+    '      vec3 s=toY(texture2D(t,uv+vec2(cos(an),sin(an))*rad*tx).rgb);',
+    '      float d=s.x-q.x;',
+    '      float w=exp(-d*d/(2.*sl*sl));',
+    '      ay+=s.x*w;wy+=w;',
+    '      float w2=exp(-d*d/(2.*sc*sc));',
+    '      ac+=s.yz*w2;wc+=w2;',
+    '    }',
+    '    float yb=ay/wy;vec2 cb=ac/wc;',
+    // keep real texture: put most of the fine detail back, a little less on skin
+    '    float dt=q.x-yb;',
+    '    float lo=mix(.5,.15,amt)*mix(1.,.7,sk);',
+    '    float keep=mix(lo,1.,smoothstep(.025,.07,abs(dt)));',
+    '    float Y=yb+dt*keep;',
+    // chroma noise off everywhere, complexion evened a bit more on skin
+    '    vec2 C=mix(q.yz,cb,clamp(amt*(.75+.25*sk),0.,1.));',
+    '    c=toR(vec3(Y,C));',
+    '  }',
+    '  c=pow(clamp(c,0.,1.),vec3(gam));',
+    '  c=M*c+O;',
+    '  gl_FragColor=vec4(clamp(c,0.,1.),1.);',
+    '}'].join('\n');
+  function initGL() {
+    if (/[?&]nogl\b/.test(location.search)) return false;
+    try { gl = view.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false }); } catch (e) { gl = null; }
+    if (!gl) return false;
+    try { if ('drawingBufferColorSpace' in gl && 'unpackColorSpace' in gl) { gl.drawingBufferColorSpace = 'display-p3'; gl.unpackColorSpace = 'display-p3'; } } catch (e) {}
+    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    try {
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
+      gl.useProgram(pr);
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      for (const n of ['t', 'crop', 'mir', 'tx', 'M', 'O', 'gam', 'amt']) U[n] = gl.getUniformLocation(pr, n);
+      tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(U.t, 0);
+      body.classList.add('gl');
+      return true;
+    } catch (e) { gl = null; return false; }
+  }
+  function render() {
+    if (!gl || !video.videoWidth || gl.isContextLost()) return false;
+    const vw = video.videoWidth, vh = video.videoHeight, r = cropRect();
+    const W = Math.round(r.cw * S.zoom), H = Math.round(r.ch * S.zoom);
+    if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
+    gl.viewport(0, 0, W, H);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video); } catch (e) { return false; }
+    const [A, B, C] = matOf(ops());
+    gl.uniform4f(U.crop, r.sx / vw, r.sy / vh, r.cw / vw, r.ch / vh);
+    gl.uniform1f(U.mir, S.facing === 'user' ? 1 : 0);
+    gl.uniform2f(U.tx, 1 / vw, 1 / vh);
+    gl.uniformMatrix3fv(U.M, false, [A[0], B[0], C[0], A[1], B[1], C[1], A[2], B[2], C[2]]);
+    gl.uniform3f(U.O, A[3] / 255, B[3] / 255, C[3] / 255);
+    gl.uniform1f(U.gam, S.even ? R.gamma : 1);
+    gl.uniform1f(U.amt, REFINE_AMT[S.refine]);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (R.want) { const f = R.want; R.want = null; f(view); }
+    return true;
+  }
+  let loopOn = false, loopGen = 0;
+  function glLoop() {
+    if (!gl) return;
+    const my = ++loopGen;
+    const tickV = () => { if (my !== loopGen) return; render(); if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(tickV); else requestAnimationFrame(tickV); };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(tickV); else requestAnimationFrame(tickV);
+  }
+  // a copy of the exact frame on screen
+  function grab() {
+    let out = null;
+    R.want = cv => {
+      const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+      c.getContext('2d', { colorSpace: 'display-p3' }).drawImage(cv, 0, 0);
+      out = c;
+    };
+    if (!render()) R.want = null;
+    return out;
+  }
+  // Even light: measured continuously, so the preview already shows it
+  const meter = document.createElement('canvas'); meter.width = meter.height = 16;
+  setInterval(() => {
+    if (!S.even || !video.videoWidth) { R.gamma = 1; return; }
+    try {
+      const r = cropRect(), x = meter.getContext('2d', { willReadFrequently: true });
+      x.drawImage(video, r.sx + r.cw * .25, r.sy + r.ch * .22, r.cw * .5, r.ch * .4, 0, 0, 16, 16);
+      const p = x.getImageData(0, 0, 16, 16).data;
+      let sm = 0;
+      for (let i = 0; i < p.length; i += 4) sm += .2126 * p[i] + .7152 * p[i + 1] + .0722 * p[i + 2];
+      const m = Math.min(Math.max(sm / 256 / 255, .04), .96);
+      const g = Math.min(Math.max(Math.log(.52) / Math.log(m), .72), 1.35);
+      R.gamma += (g - R.gamma) * 0.35;
+    } catch (e) {}
+  }, 300);
+
   // ---------- camera ----------
   const live = () => !!R.stream && R.stream.getVideoTracks().some(t => t.readyState === 'live');
   function stopTracks() { if (R.stream) R.stream.getTracks().forEach(t => t.stop()); R.stream = null; }
@@ -571,6 +700,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     }
     const t0 = performance.now();
     stopTracks();
+    loopOn = false;
     try {
       const s = DEMO ? demoStream() : await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: S.facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
       R.stream = s;
@@ -582,6 +712,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       try { caps = tr.getCapabilities ? tr.getCapabilities() : {}; } catch (e) {}
       R.torchOK = !!caps.torch; R.torch = false;
       R.started = true;
+      glLoop();
       await firstFrame();
       const wait = 380 - (performance.now() - t0);
       if (!body.classList.contains('live') && wait > 0) await sleep(wait);
@@ -603,8 +734,9 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
     if (!video.videoWidth) return;
     f.width = Math.max(1, stage.clientWidth >> 1);
     f.height = Math.max(1, stage.clientHeight >> 1);
-    try { drawFrame(f.getContext('2d'), f.width, f.height, cropRect()); } catch (e) { return; }
-    const css = cssOf(ops());
+    const g = gl ? grab() : null;
+    try { if (g) f.getContext('2d').drawImage(g, 0, 0, f.width, f.height); else drawFrame(f.getContext('2d'), f.width, f.height, cropRect()); } catch (e) { return; }
+    const css = gl ? 'none' : cssOf(ops());
     f.style.filter = (css === 'none' ? '' : css + ' ') + 'blur(14px) brightness(.85)';
     f.classList.add('show');
   }
@@ -649,15 +781,17 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
         if (await torch(true)) { await sleep(450); fl = 'torch'; }
         else if (S.flash === 'on') toast('Flash isn’t available on this camera');
       }
-      const r = cropRect(), W = Math.round(r.cw * S.zoom), H = Math.round(r.ch * S.zoom);
-      const c = document.createElement('canvas'); c.width = W; c.height = H;
-      const x = c.getContext('2d', { willReadFrequently: true, colorSpace: 'display-p3' });
-      drawFrame(x, W, H, r);
+      let c = gl ? grab() : null;
+      if (!c) {
+        const r = cropRect(), W = Math.round(r.cw * S.zoom), H = Math.round(r.ch * S.zoom);
+        c = document.createElement('canvas'); c.width = W; c.height = H;
+        const x = c.getContext('2d', { willReadFrequently: true, colorSpace: 'display-p3' });
+        drawFrame(x, W, H, r);
+        if (S.refine > 1) soften(c, x);
+        grade(c, x);
+      }
       if (fl === 'torch') torch(false);
       sh.classList.remove('snap'); void sh.offsetWidth; sh.classList.add('snap');
-      await sleep(30);
-      if (S.soft) soften(c, x);
-      grade(c, x);
       const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.95));
       if (blob) addShot({ kind: 'photo', blob, url: URL.createObjectURL(blob) });
     } catch (e) {
@@ -702,9 +836,11 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
         x.drawImage(video, r.sx, r.sy, r.cw, r.ch, 0, 0, W, H);
         x.restore();
       };
-      draw();
-      const poster = c.toDataURL('image/jpeg', 0.7);
-      const vs = c.captureStream ? c.captureStream(30) : R.stream;
+      const useGL = !!(gl && view.captureStream);
+      let poster = '';
+      if (useGL) { const g = grab(); poster = g ? g.toDataURL('image/jpeg', 0.7) : ''; }
+      else { draw(); poster = c.toDataURL('image/jpeg', 0.7); }
+      const vs = useGL ? view.captureStream(30) : c.captureStream ? c.captureStream(30) : R.stream;
       const tracks = [...vs.getVideoTracks(), ...(mic ? mic.getAudioTracks() : [])];
       const type = pickType();
       const rec = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type, videoBitsPerSecond: 8000000 } : undefined);
@@ -721,7 +857,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
       rec.start(500);
       R.t0 = performance.now();
       const loop = () => { if (!R.recording) return; draw(); R.raf = requestAnimationFrame(loop); };
-      loop();
+      if (!useGL) loop();
       $('rectime').textContent = '00:00';
       R.tick = setInterval(() => {
         const s = Math.floor((performance.now() - R.t0) / 1000);
@@ -1017,6 +1153,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   } catch (e) {}
 
   // ---------- go ----------
+  initGL();
   applyView();
   paintAll();
   startCam();

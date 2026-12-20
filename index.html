@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>SelfieCam</title>
+<title>Enamor</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="SelfieCam">
+<meta name="apple-mobile-web-app-title" content="Enamor">
 <meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" id="touchIcon">
 <link rel="icon" id="favIcon">
@@ -246,7 +246,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 
 <div id="splash">
   <svg id="logo" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2b31"/><stop offset="1" stop-color="#050506"/></linearGradient><linearGradient id="lgRing" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient><radialGradient id="lgLens" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#3d3756"/><stop offset="1" stop-color="#08080c"/></radialGradient><linearGradient id="lgGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="120" height="120" rx="27" fill="url(#lgBg)"/><circle cx="60" cy="60" r="34.8" fill="none" stroke="url(#lgRing)" stroke-width="7"/><circle cx="60" cy="60" r="24" fill="url(#lgLens)"/><circle cx="52" cy="52" r="5.4" fill="#fff" fill-opacity=".6"/><circle cx="91" cy="29" r="5.4" fill="#ff453a"/><rect width="120" height="120" rx="27" fill="url(#lgGloss)"/></svg>
-  <div id="word">Selfie<span>Cam</span></div>
+  <div id="word">Ena<span>mor</span></div>
   <p id="err" hidden></p>
   <button id="retry" class="press" hidden>Try again</button>
 </div>
@@ -695,7 +695,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
   async function startCam() {
     $('err').hidden = true; $('retry').hidden = true;
     if (!DEMO && (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)) {
-      showErr('Open SelfieCam in Safari from its https:// link to use the camera.');
+      showErr('Open Enamor in Safari from its https:// link to use the camera.');
       return;
     }
     const t0 = performance.now();
@@ -1053,7 +1053,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 
   function fileName(s, i) {
     const d = s.time, z = v => String(v).padStart(2, '0');
-    return 'SelfieCam ' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '-' + (i + 1) + '.' + (s.kind === 'video' ? s.ext : 'jpg');
+    return 'Enamor ' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '-' + (i + 1) + '.' + (s.kind === 'video' ? s.ext : 'jpg');
   }
   async function shareShots(list) {
     const files = list.map(s => new File([s.blob], fileName(s, R.shots.indexOf(s)), { type: s.blob.type || (s.kind === 'video' ? 'video/mp4' : 'image/jpeg') }));

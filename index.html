@@ -75,7 +75,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 #viewer .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 #hint{margin:0;font-size:14px;color:rgba(255,255,255,.7)}
 </style>
-<div class="sheet" id="start">
+<div class="sheet" id="start" hidden>
   <h1>Selfie<span>Cam</span></h1>
   <p>Photos come straight from the live camera feed, mirrored like you see yourself. No face filters.</p>
   <button class="big" id="go">Start camera</button>
@@ -122,6 +122,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
     $('err').textContent = '';
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       $('err').textContent = 'The camera only works when this page is opened in Safari from an https:// address.';
+      $('start').hidden = false;
       return;
     }
     stopCam();
@@ -252,10 +253,8 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
     $('hint').textContent = 'Press and hold the photo, then tap “Save to Photos”.';
   });
 
-  // start straight away if camera permission was already given
-  if (navigator.permissions && navigator.permissions.query) {
-    navigator.permissions.query({ name: 'camera' }).then(r => { if (r.state === 'granted') startCam(); }).catch(() => {});
-  }
+  // open straight into the camera
+  startCam();
 }
 </script>
 </body>

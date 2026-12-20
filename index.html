@@ -148,9 +148,10 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
   $('go').addEventListener('click', startCam);
   $('flip').addEventListener('click', () => { st.facing = st.facing === 'user' ? 'environment' : 'user'; startCam(); });
 
+  // keep the camera running in the background; only restart it if iOS shut it off
+  const live = () => !!st.stream && st.stream.getVideoTracks().some(t => t.readyState === 'live');
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopCam();
-    else if (st.started && $('viewer').hidden) startCam();
+    if (!document.hidden && st.started && !live()) startCam();
   });
 
   // ---------- capture ----------
